@@ -1,0 +1,33 @@
+<!DOCTYPE html><html lang="sk"><head><meta charset="utf-8"><title>Haluz večera</title><meta name="viewport" content="width=device-width,initial-scale=1">
+<style>*{box-sizing:border-box}html,body{height:100%}body{margin:0;background:#c81e56;color:#fff6ea;font:600 19px/1.35 "Baloo 2","Trebuchet MS",system-ui,sans-serif;touch-action:manipulation;-webkit-user-select:none;user-select:none}
+#a{min-height:100%;display:flex;flex-direction:column;padding:16px;gap:14px}header{display:flex;justify-content:space-between;background:#2b0b22;border-radius:14px;padding:8px 16px;border-left:12px solid var(--c,#ffd23f)}
+main{flex:1;display:flex;flex-direction:column;gap:12px;justify-content:center}h1{font-size:44px;line-height:1.05;margin:0}h2{font-size:24px;line-height:1.2;margin:0}p{margin:0}
+button,input,textarea{font:inherit;border:0;border-radius:16px;width:100%;min-height:58px;padding:12px 16px}input,textarea{background:#fff;color:#2b0b22;font-size:22px;-webkit-user-select:text;user-select:text;resize:none}
+button{background:#fff6ea;color:#2b0b22;font-weight:800;font-size:21px;box-shadow:0 5px 0 #2b0b22;overflow-wrap:anywhere}button:active{transform:translateY(4px);box-shadow:none}button:disabled{opacity:.35}.go{background:#ffd23f}
+.buzz{flex:1;max-height:min(80vw,380px);aspect-ratio:1;width:auto;align-self:center;border-radius:50%;background:#ffd23f;font-size:44px;box-shadow:0 12px 0 #2b0b22}.big{font-size:30px;text-align:center}#e{color:#ffd23f}#off{display:none;background:#ffd23f;color:#2b0b22;padding:8px 14px;border-radius:12px}:focus-visible{outline:4px solid #ffd23f}</style></head>
+<body><div id="a"><div id="off">Spojenie vypadlo, skúšam znova…</div><header id="h" hidden><span id="n"></span><span id="s"></span></header><main id="m"><p class="big">Pripájam…</p></main></div>
+<script src="peerjs.min.js"></script><script>{const $=i=>document.getElementById(i);let id,peer,conn,pong=0,code='',last='',cur={};try{id=localStorage.haluzId}catch{}
+if(!/^[a-z0-9]{16}$/.test(id||'')){id=Array.from(crypto.getRandomValues(new Uint8Array(16)),x=>(x%36).toString(36)).join('');try{localStorage.haluzId=id}catch{}}
+const off=x=>$('off').style.display=x?'block':'none';const send=m=>{if(conn?.open)conn.send({...m,tok:cur.tok});else{off(1);con()}};
+const el=(t,x,p={})=>Object.assign(document.createElement(t),{textContent:x},p);
+function show(v){const j=JSON.stringify(v);if(j===last)return;last=j;const keep=$('f')&&cur.k===v.k&&cur.tok===v.tok?$('f').value:null;cur=v;const m=$('m');m.replaceChildren();$('h').hidden=!v.n;$('n').textContent=v.n||'';$('s').textContent=v.s??'';document.body.style.setProperty('--c',v.c||'#ffd23f');
+const once=(b,msg)=>{b.onclick=()=>{m.querySelectorAll('button').forEach(x=>x.disabled=true);setTimeout(()=>m.querySelectorAll('button').forEach(x=>{if(!x.dataset.off)x.disabled=false}),1500);navigator.vibrate?.(40);send(msg())}};
+const field=(tag,label,o,go,msg)=>{const f=el(tag,'',{id:'f',autocomplete:'off',ariaLabel:label,placeholder:label,...o});if(keep!==null)f.value=keep;const b=el('button',go,{className:'go'});once(b,()=>msg(f.value));if(tag==='input')f.onkeydown=e=>{if(e.key==='Enter')b.click()};m.append(f,b)};
+if(v.k==='join'){m.append(el('h1','Haluz večera'),el('p','Ako sa voláš?'));field('input','Tvoje meno',{maxLength:14},'Pridať sa',x=>({a:'join',name:x}));m.append(el('p',v.e||'',{id:'e'}));return}
+if(v.q)m.append(el('h2',v.q));if(v.m)m.append(el('p',v.m,{className:'big'}));
+if(v.k==='buzz'){const b=el('button','MÁM TO',{className:'buzz'});b.onpointerdown=()=>{if(b.disabled)return;b.disabled=true;navigator.vibrate?.(60);send({a:'buzz'});setTimeout(()=>b.disabled=false,1500)};m.append(b)}
+if(v.k==='opts')v.o.forEach(o=>{const b=el('button',o.t,{disabled:!!o.off});if(o.off)b.dataset.off=1;once(b,()=>({a:'ans',v:o.v}));m.append(b)});
+if(v.k==='num')field('input','Tvoj tip'+(v.u?' ('+v.u+')':''),{inputMode:'numeric',maxLength:12},'Tipnúť',x=>({a:'ans',v:x}));
+if(v.k==='text')field('textarea','Tvoja haluz',{maxLength:90,rows:3},'Odoslať',x=>({a:'ans',v:x}));
+if(v.next){const b=el('button',v.next,{className:'go'});once(b,()=>({a:'next'}));m.append(b)}}
+const hash=()=>location.hash.slice(1).toUpperCase().replace(/[^A-Z]/g,'').slice(0,5);
+let busy=0;
+function con(){if(code.length!==5||Date.now()-busy<7000)return;busy=Date.now();const old=peer;peer=new Peer(window.PEER_OPTS||{});conn=null;old?.destroy();const P=peer;
+ P.on('open',()=>{const c=P.connect('haluz-vecera-'+code.toLowerCase(),{metadata:{id},serialization:'json',reliable:true});
+  c.on('open',()=>{if(P!==peer)return;conn=c;pong=Date.now();busy=0;off(0)});c.on('data',v=>{if(P!==peer)return;pong=Date.now();if(v&&v.k!=='pong')show(v)});c.on('close',()=>{if(conn===c){conn=null;off(1);con()}})});
+ P.on('error',e=>{if(P!==peer)return;conn=null;busy=0;if(e.type==='peer-unavailable'&&!cur.n){last='';ask('Hru s týmto kódom nevidím. Skontroluj kód na notebooku.');return}off(1)})}
+function ask(msg=''){code='';off(0);const m=$('m'),f=el('input','',{id:'code',placeholder:'Kód z notebooku',ariaLabel:'Kód z notebooku',maxLength:5,autocomplete:'off'}),b=el('button','Pripojiť',{className:'go'});f.style.textTransform='uppercase';b.onclick=()=>{location.hash=f.value.trim().toUpperCase();if(hash().length===5)go();else $('e').textContent='Kód má 5 písmen.'};f.onkeydown=e=>{if(e.key==='Enter')b.click()};m.replaceChildren(el('h1','Haluz večera'),f,b,el('p',msg,{id:'e'}))}
+function go(){code=hash();if(code.length!==5)return ask();$('m').replaceChildren(el('p','Pripájam…',{className:'big'}));busy=0;con()}
+setInterval(()=>{if(code.length!==5)return;if(conn?.open&&Date.now()-pong<9000)conn.send({a:'ping'});else{if(conn||cur.n)off(1);con()}},3000);
+document.addEventListener('visibilitychange',()=>{if(!document.hidden&&code.length===5&&!(conn?.open&&Date.now()-pong<9000)){busy=0;con()}});
+if(window.Peer)go();else $('m').textContent='Chýba súbor peerjs.min.js.';}</script></body></html>
