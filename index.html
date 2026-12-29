@@ -2503,9 +2503,15 @@ function pick(id,pool,n,filt=true){const ok=pool.map((_,i)=>i).filter(i=>!filt||
 let tts=null,cap='';
 const talk=on=>$('cast').classList.toggle('talk',on);
 const synth=window.speechSynthesis;
-function hush(){try{tts?.stop()}catch{}try{synth?.cancel()}catch{}talk(false)}
+function hush(){turn++;window.haluzU=null;try{src?.stop()}catch{}try{tts?.stop()}catch{}try{synth?.cancel()}catch{}talk(false)}
 function say(text,who=H){if(!S.voice)return;if(tts){tts.speak(text,{language:'sk',voice:who===D?'glassy':'rounded',rate:who===D?.95:1.08}).catch(e=>{if(e?.code==='not_granted'){tts=null;local(text,who)}});return}local(text,who)}
-function local(text,who){if(!synth)return;synth.cancel();const v=synth.getVoices().find(v=>/^sk/i.test(v.lang));if(!v)return;const u=new SpeechSynthesisUtterance(text);u.voice=v;u.lang='sk-SK';u.pitch=who===D?.6:1.25;u.onstart=()=>talk(true);u.onend=u.onerror=()=>talk(false);synth.speak(u)}
+const skVoice=()=>{const a=synth?.getVoices().filter(v=>/^sk/i.test(v.lang))||[];return a.find(v=>/natural|premium|enhanced|vylepš/i.test(v.name))||a[0]};
+let ready=null;const voices=()=>ready??=new Promise(r=>{let n=0;const t=setInterval(()=>{if(skVoice()||++n>12){clearInterval(t);r()}},100)});
+let turn=0,wk=null,src=null;
+function local(text,who){const n=++turn;if(skVoice())return native(text,who);voices().then(()=>{if(n!==turn||!S.voice)return;skVoice()?native(text,who):built(text,who,n)})}
+function native(text,who){synth.cancel();const u=new SpeechSynthesisUtterance(text);window.haluzU=u;u.voice=skVoice();u.lang='sk-SK';u.pitch=who===D?.6:1.25;u.onstart=()=>talk(true);u.onend=u.onerror=()=>{if(window.haluzU===u)talk(false)};setTimeout(()=>{if(window.haluzU===u)synth.speak(u)},60)}
+function built(text,who,n){if(!wk){wk=new Worker('hlas.js');wk.onmessage=async e=>{const{n,a}=e.data;if(n!==turn||!a||!S.voice)return;try{ac??=new AudioContext();await ac.resume();const b=await ac.decodeAudioData(a);if(n!==turn)return;src=ac.createBufferSource();const me=src;src.buffer=b;src.connect(ac.destination);src.onended=()=>{if(src===me)talk(false)};src.start();talk(true)}catch{}}}
+ wk.postMessage({n,text,pitch:who===D?22:62,speed:who===D?145:158})}
 let ac;function beep(...f){try{ac??=new AudioContext();f.forEach((x,i)=>{const o=ac.createOscillator(),g=ac.createGain(),t=ac.currentTime+i*.11;o.type='triangle';o.frequency.value=x;g.gain.setValueAtTime(.16,t);g.gain.exponentialRampToValueAtTime(.001,t+.2);o.connect(g).connect(ac.destination);o.start(t);o.stop(t+.22)})}catch{}}
 const good=()=>beep(523,659,784),bad=()=>beep(196,147);
 // Postavy
@@ -2603,7 +2609,7 @@ function input({id,m}){let i=S.pl.findIndex(x=>x.id===id);
  if(i<0)return post({[id]:{k:'join'}});if(m.tok!==tok||S.pause||S.ph!=='play')return;
  if(m.a==='next'){if(canNext()&&S.pl.findIndex(y=>y.on)===i)next()}else if(m.a==='buzz')buzz(i);
  else if(m.a==='ans'){if(step().t==='quiz'){if(S.st.f==='ans'&&S.st.who===i&&Number.isInteger(m.v))answer(m.v)}else put(i,m.v)}}
-const act={start,next,again:build,home:()=>{hush();S.ph='home';left=0;S.pl=S.pl.filter(p=>p.on);tok++;draw()},test:()=>{say('Ahoj! Ja som Haluz. Počujete ma dobre?');if(!synth?.getVoices().some(v=>/^sk/i.test(v.lang)))err('Tento prehliadač nemá slovenský hlas. Skúste Microsoft Edge.')}};
+const act={start,next,again:build,home:()=>{hush();S.ph='home';left=0;S.pl=S.pl.filter(p=>p.on);tok++;draw()},test:()=>{say('Ahoj! Ja som Haluz. Počujete ma dobre?');voices().then(()=>err(skVoice()?'Hlas: '+skVoice().name:'Hrá náhradný hlas. Krajší pridáte v nastaveniach Macu.'))}};
 document.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;const d=b.dataset;if(d.a)act[d.a]();else if(d.kick!==undefined){const[x]=S.pl.splice(+d.kick,1);post({[x.id]:{k:'join'}});draw()}
  else if(d.c||d.l){if(d.c)S.cats=S.cats.includes(d.c)?S.cats.filter(x=>x!==d.c):[...S.cats,d.c];else S.len=d.l;draw()}});
 $('bPause').onclick=()=>{S.pause=!S.pause;if(S.pause)hush();draw()};
@@ -2612,6 +2618,7 @@ $('bVoice').onclick=()=>{S.voice=!S.voice;if(!S.voice)hush();draw()};
 $('bFull').onclick=()=>{(document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen?.())?.catch?.(()=>{})};
 document.addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.repeat&&!e.target.closest?.('button'))document.querySelector('#view .go')?.click()});
 synth?.getVoices();
+document.addEventListener('pointerdown',()=>{try{ac??=new AudioContext();ac.resume()}catch{}});
 try{const d=JSON.parse(sessionStorage.haluz);S=d.S;left=d.left;total=d.total;tok=d.tok;S.pl.forEach(p=>p.on=false);if(left)S.pause=true}catch{}
 const newCode=()=>Array.from(crypto.getRandomValues(new Uint8Array(5)),x=>'ABCDEFGHJKMNPRSTUVWXYZ'[x%22]).join('');
 try{code=sessionStorage.haluzCode||''}catch{}if(!code)code=newCode();
