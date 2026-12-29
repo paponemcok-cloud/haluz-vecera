@@ -52,6 +52,7 @@ fieldset{border:0;padding:0;margin:18px 0 0;display:flex;flex-wrap:wrap;gap:8px}
 .lob{display:grid;grid-template-columns:minmax(150px,250px) minmax(0,1fr);gap:26px;align-items:center}.qr svg{display:block;width:100%;border-radius:12px}.url{font-weight:800;font-size:clamp(24px,3vw,40px);color:#a01246;overflow-wrap:anywhere;line-height:1.2}
 .join{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px}.join button{display:flex;align-items:center;gap:8px;background:var(--ink);color:var(--paper);padding:4px 14px 4px 6px}.join svg{width:36px}
 .done{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px}.done span{border-radius:20px;padding:4px 14px;background:#f0dcc8;opacity:.6}.done .yes{background:var(--sun);opacity:1;font-weight:700}.list small{display:block;font-weight:500}.home .card{padding:22px 26px}
+@media(max-width:720px){.lob{grid-template-columns:minmax(0,1fr);gap:14px}.qr{max-width:240px;margin:auto;width:100%}.lob p{overflow-wrap:anywhere}.home .card{padding:18px}}
 </style></head><body>
 <div id="app">
 <svg id="sky" viewBox="0 0 1200 700" preserveAspectRatio="xMidYMax slice" aria-hidden="true">
@@ -2503,13 +2504,16 @@ function pick(id,pool,n,filt=true){const ok=pool.map((_,i)=>i).filter(i=>!filt||
 let tts=null,cap='';
 const talk=on=>$('cast').classList.toggle('talk',on);
 const synth=window.speechSynthesis;
-function hush(){turn++;window.haluzU=null;try{src?.stop()}catch{}try{tts?.stop()}catch{}try{synth?.cancel()}catch{}talk(false)}
+function hush(){turn++;window.haluzU=null;try{src?.stop()}catch{}try{tts?.stop()}catch{}try{if(synth?.speaking||synth?.pending)synth.cancel()}catch{}talk(false)}
 function say(text,who=H){if(!S.voice)return;if(tts){tts.speak(text,{language:'sk',voice:who===D?'glassy':'rounded',rate:who===D?.95:1.08}).catch(e=>{if(e?.code==='not_granted'){tts=null;local(text,who)}});return}local(text,who)}
 const skVoice=()=>{const a=synth?.getVoices().filter(v=>/^sk/i.test(v.lang))||[];return a.find(v=>/natural|premium|enhanced|vylepš/i.test(v.name))||a[0]};
 let ready=null;const voices=()=>ready??=new Promise(r=>{let n=0;const t=setInterval(()=>{if(skVoice()||++n>12){clearInterval(t);r()}},100)});
-let turn=0,wk=null,src=null;
+let turn=0,wk=null,src=null,unlocked=false;
 function local(text,who){const n=++turn;if(skVoice())return native(text,who);voices().then(()=>{if(n!==turn||!S.voice)return;skVoice()?native(text,who):built(text,who,n)})}
-function native(text,who){synth.cancel();const u=new SpeechSynthesisUtterance(text);window.haluzU=u;u.voice=skVoice();u.lang='sk-SK';u.pitch=who===D?.6:1.25;u.onstart=()=>talk(true);u.onend=u.onerror=()=>{if(window.haluzU===u)talk(false)};setTimeout(()=>{if(window.haluzU===u)synth.speak(u)},60)}
+// Safari pustí zvuk len priamo v kliknutí, preto sa hovorí hneď. Ak hlas do 2,5 s nezačne, nastúpi náhradný.
+function native(text,who){const n=turn,busy=synth.speaking||synth.pending;if(busy)synth.cancel();const u=new SpeechSynthesisUtterance(text);window.haluzU=u;let on=false;u.voice=skVoice();u.lang='sk-SK';u.volume=1;u.pitch=who===D?.6:1.25;
+ u.onstart=()=>{on=true;if(window.haluzU===u)talk(true)};u.onend=()=>{on=true;if(window.haluzU===u)talk(false)};u.onerror=()=>{if(window.haluzU===u)talk(false)};
+ const go=()=>{if(window.haluzU!==u)return;if(synth.paused)synth.resume();synth.speak(u);unlocked=true;setTimeout(()=>{if(!on&&n===turn&&S.voice){window.haluzU=null;synth.cancel();built(text,who,n)}},2500)};busy?setTimeout(go,60):go()}
 function built(text,who,n){if(!wk){wk=new Worker('hlas.js');wk.onmessage=async e=>{const{n,a}=e.data;if(n!==turn||!a||!S.voice)return;try{ac??=new AudioContext();await ac.resume();const b=await ac.decodeAudioData(a);if(n!==turn)return;src=ac.createBufferSource();const me=src;src.buffer=b;src.connect(ac.destination);src.onended=()=>{if(src===me)talk(false)};src.start();talk(true)}catch{}}}
  wk.postMessage({n,text,pitch:who===D?22:62,speed:who===D?145:158})}
 let ac;function beep(...f){try{ac??=new AudioContext();f.forEach((x,i)=>{const o=ac.createOscillator(),g=ac.createGain(),t=ac.currentTime+i*.11;o.type='triangle';o.frequency.value=x;g.gain.setValueAtTime(.16,t);g.gain.exponentialRampToValueAtTime(.001,t+.2);o.connect(g).connect(ac.destination);o.start(t);o.stop(t+.22)})}catch{}}
@@ -2618,7 +2622,8 @@ $('bVoice').onclick=()=>{S.voice=!S.voice;if(!S.voice)hush();draw()};
 $('bFull').onclick=()=>{(document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen?.())?.catch?.(()=>{})};
 document.addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.repeat&&!e.target.closest?.('button'))document.querySelector('#view .go')?.click()});
 synth?.getVoices();
-document.addEventListener('pointerdown',()=>{try{ac??=new AudioContext();ac.resume()}catch{}});
+const unlock=()=>{try{ac??=new AudioContext();ac.resume()}catch{}};
+document.addEventListener('pointerdown',unlock,true);document.addEventListener('click',unlock,true);window.addEventListener('click',()=>{if(!unlocked&&synth){unlocked=true;const u=new SpeechSynthesisUtterance(' ');u.volume=0;synth.speak(u)}});
 try{const d=JSON.parse(sessionStorage.haluz);S=d.S;left=d.left;total=d.total;tok=d.tok;S.pl.forEach(p=>p.on=false);if(left)S.pause=true}catch{}
 const newCode=()=>Array.from(crypto.getRandomValues(new Uint8Array(5)),x=>'ABCDEFGHJKMNPRSTUVWXYZ'[x%22]).join('');
 try{code=sessionStorage.haluzCode||''}catch{}if(!code)code=newCode();
