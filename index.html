@@ -2517,7 +2517,9 @@ const idb=(mode,f)=>new Promise((ok,no)=>{const q=indexedDB.open('haluz-hlas',1)
 const refresh=()=>{if(S.ph==='home')draw()};
 async function loadPack(file){if(!file)return;try{if(file.size>4e7)fail('Súbor je príliš veľký.');let t,j;try{t=await file.text()}catch{fail('Súbor sa nepodarilo prečítať.')}try{j=JSON.parse(t)}catch{fail('Súbor nie je platný JSON.')}const ok=checkPack(j);clipStop();pack=ok;packBad=false;packMsg='';
   try{await idb('readwrite',o=>o.put(ok,'hlas'))}catch{packMsg='Hlas ostane načítaný do zatvorenia stránky.'}}catch(e){packBad=true;packMsg=e.message+' Vyberte iný súbor.'}refresh()}
-(async()=>{try{const p=await idb('readonly',o=>o.get('hlas'));if(p&&!pack){pack=checkPack(p);refresh()}}catch{}})();
+(async()=>{try{const p=await idb('readonly',o=>o.get('hlas'));if(p&&!pack){pack=checkPack(p);refresh()}}catch{}
+ // Bez vlastného súboru sa použije hlas pribalený v hre
+ if(!pack)try{const r=await fetch('haluz-voice.json');if(r.ok){const p=checkPack(await r.json());if(!pack){pack=p;refresh()}}}catch{}})();
 function clipStop(){clipRun++;audio.onended=audio.onerror=audio.onplaying=null;if(!audio.paused)audio.pause();clipOn=false}
 // Zahrá nahrávky za sebou. alt = pôvodný text, ak nahrávky nie sú alebo ich prehliadač zablokuje; tail = veta po nahrávkach.
 function cue(ids,{alt='',tail='',who=H}={}){if(!S.voice)return;if(!pack)return alt&&say(alt,who);hush();const run=clipRun,q=[...ids];clipOn=true;let played=false;
